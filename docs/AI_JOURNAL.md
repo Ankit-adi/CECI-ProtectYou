@@ -83,4 +83,4 @@
   - SQLite write concurrency is limited; version checks still protect stale updates
   - Local file upload can leave an orphan file if cleanup fails after a metadata error
 - Suggested commit: `feat: implement Claims Workbench Spring Boot API`
-- My decision / override:
+- My decision / override: Accepted. Maven wrapper, JPA, and the current API slice are fine.
