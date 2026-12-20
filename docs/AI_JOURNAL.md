@@ -112,4 +112,4 @@
   - TanStack Query for Angular remains experimental on Angular 19
   - Changing the acting adjuster reloads the page so cached queries cannot leak across adjusters
 - Suggested commit: `feat: add Angular claims workbench UI`
-- My decision / override:
+- My decision / override: Accepted. TanStack Query, signals, and the current Angular workbench slice are fine.
