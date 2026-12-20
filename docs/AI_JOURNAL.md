@@ -1,115 +1,33 @@
 # AI Journal
 
-## Phase 1 — Layout and API contract
+## Entry 1: Phase 1 — Layout and API contract
 
-- Date: 2026-12-20
-- Phase: 1
-- Goal: Agree the 3-hour slice, lock the stack, and publish the OpenAPI contract before any application code.
-- Options considered:
-  - Workspace: cloned `CECI-ProtectYou` repo vs this cloud session's empty project
-  - Stack: FastAPI + Vite React; Express + Vite React; Next.js only; user override Java Spring Boot + SQLite + Angular/TypeScript
-  - Database: SQLite; Postgres; in-memory
-  - API: REST resources; REST plus action endpoints; GraphQL
-  - Frontend state: TanStack Query; plain HTTP + local state; NgRx
-- Decision:
-  - Build in `CECI-ProtectYou`
-  - Spring Boot + SQLite + Angular/TypeScript
-  - REST, OpenAPI as source of truth
-  - TanStack Query for Angular server state
-  - Slice: caseload, claim detail, status update with concurrency, document metadata, repairer messages
-- Cuts:
-  - Auth, real file storage, live repairer integrations, dashboards, market-specific rules, notifications, audit UI
-- Tests: none in Phase 1. Core-path tests start with the backend in Phase 2.
-- Risks:
-  - SQLite write concurrency is limited; claim updates still use version checks so two adjusters cannot silently overwrite each other
-  - Document attach stores metadata only
-  - TanStack Query for Angular is experimental compared with React Query
-- Suggested commit: `docs: add Claims Workbench layout and OpenAPI contract`
-- My decision / override:
+- Prompt / intent: Agree the take-home slice, lock the stack, and publish an OpenAPI contract before application code. The brief required options and a wait before significant decisions.
+- What AI proposed: Build in the cloned `CECI-ProtectYou` repo. Offered FastAPI with Vite React, Express with Vite React, and Next.js. Proposed SQLite, REST, and TanStack Query. Drafted a caseload, claim detail, status change, document metadata, and local repairer messages. Cut auth, real file storage, live repairer delivery, dashboards, and notifications.
+- What I accepted / rejected / changed, and why: Accepted building in `CECI-ProtectYou`. Rejected the proposed web stacks and changed the stack to Java Spring Boot, SQLite, and Angular/TypeScript. Accepted REST with OpenAPI as the source of truth, and TanStack Query for Angular server state. Accepted the slice, with later domain answers still open.
+- Where AI was wrong or weak (and how I caught it): The first stack options did not match the Java and Angular stack I wanted, so I overrode them. The journal format named in `claude.md` was missing, so the first entries used a different shape. Phase 1 also treated documents as metadata only.
+- Time impact (faster/slower than doing it manually): Faster for listing options and drafting the contract. Slower than a solo start because each stack choice waited for a decision.
 
-## Phase 1b — ADRs and revised OpenAPI draft
+## Entry 2: Phase 1b — ADRs and revised OpenAPI
 
-- Date: 2026-12-20
-- Phase: 1b
-- Goal: Record the locked stack decisions and redraft the OpenAPI contract for the adjuster workflow before any implementation.
-- Options considered:
-  - Backend: Spring Boot; FastAPI; Express
-  - Database: SQLite; Postgres; in-memory
-  - Frontend: Angular; React; Next.js
-  - State: TanStack Query for Angular; HttpClient + signals; NgRx
-  - API: REST; REST plus action endpoints; GraphQL
-- Decision:
-  - Spring Boot, SQLite, Angular/TypeScript, TanStack Query, REST
-  - Markets UK, IE, DE, FR, NL, ES
-  - Claimant in the UI
-  - Reserve updates on day one
-  - SLA pauses in `ADDITIONAL_INFO_REQUIRED`
-  - Only the assigned adjuster may approve or reject
-  - `REJECTED` requires a reason
-  - New lifecycle replaces Phase 1 statuses
-  - Repairer messages stay local
-- Cuts:
-  - Auth, virus scanning, object storage, live repairer delivery, FX conversion, manager dashboards, notifications
-- Tests: none yet. Spec review comes before backend tests.
-- Risks:
-  - Document upload is now a real local file, which is a wider slice than metadata-only
-  - Exposure totals stay per market because currencies differ
-  - `claude.md` still omits the journal format that was described as “below”
-- Suggested commit: `docs: add stack ADRs and revise Claims Workbench OpenAPI`
-- My decision / override:
+- Prompt / intent: Record the stack decisions and revise the OpenAPI contract for the adjuster workflow before implementation. Markets, claimant visibility, reserve updates, SLA pause, approval rights, rejection reason, lifecycle, and local repairer messages had to be confirmed.
+- What AI proposed: ADRs for Spring Boot, SQLite, Angular, TanStack Query, and REST. A revised OpenAPI draft with the six markets, claimant on the claim, reserve updates, a 72-hour SLA that pauses in `ADDITIONAL_INFO_REQUIRED`, assignee-only approve or reject, a required rejection reason, and local repairer messages. Document upload became a local file rather than metadata only.
+- What I accepted / rejected / changed, and why: Confirmed markets UK, IE, DE, FR, NL, and ES. Required the claimant in the UI, reserve updates on day one, SLA pause, assignee-only approve or reject, a rejection reason, the replacement lifecycle, and local messages. Accepted the ADR and OpenAPI draft after those answers. Chose the Maven wrapper and Spring Data JPA for the backend.
+- Where AI was wrong or weak (and how I caught it): The first contract did not yet match the domain answers, so it was revised before coding. The journal format was still missing. OpenAPI review also needed nullable repairer and empty security cleanup before the spec was ready to implement.
+- Time impact (faster/slower than doing it manually): Faster for turning the answers into ADRs and a single contract. The extra revision pass cost time, and that pass avoided implementing the wrong lifecycle.
 
-## Phase 2 — Backend API
+## Entry 3: Phase 2 — Backend API
 
-- Date: 2026-12-20
-- Phase: 2
-- Goal: Implement the Spring Boot API against the approved OpenAPI contract, with seed data, validation, concurrency, audit events, and tests.
-- Options considered:
-  - Build tool: Maven wrapper vs Gradle
-  - Persistence: Spring Data JPA vs JdbcTemplate
-- Decision:
-  - Maven wrapper and Spring Data JPA, as chosen
-  - Layered controllers, services, and repositories
-  - 20 seeded claims across six markets
-  - `ETag` / `If-Match` on claim writes
-  - Audit event on every claim change
-- Cuts:
-  - Angular UI
-  - Batch document upload and `207` partial success
-  - Auth, virus scanning, live repairer delivery, FX conversion
-- Tests:
-  - Unit tests for status-transition rules
-  - Integration tests for list, detail, transition, conflict, validation, reserve, notes, upload, and exposure
-- Risks:
-  - SQLite write concurrency is limited; version checks still protect stale updates
-  - Local file upload can leave an orphan file if cleanup fails after a metadata error
-- Suggested commit: `feat: implement Claims Workbench Spring Boot API`
-- My decision / override: Accepted. Maven wrapper, JPA, and the current API slice are fine.
+- Prompt / intent: Implement the Spring Boot API against the approved OpenAPI contract, with layered code, about 20 seeded claims, validation, explicit errors, optimistic concurrency, audit events, and tests.
+- What AI proposed: Maven wrapper, Spring Data JPA, SQLite, controllers and services, 20 seeded claims, `ETag` / `If-Match`, and audit events. Unit tests for status transitions and integration tests for the main API paths. Cut the Angular UI, batch upload, auth, virus scanning, live repairer delivery, and FX conversion.
+- What I accepted / rejected / changed, and why: Accepted. Maven wrapper, JPA, and the current API slice are fine. The backend stayed a single service because the slice did not need more deployable units.
+- Where AI was wrong or weak (and how I caught it): The later review found gaps the Phase 2 tests did not catch: any known adjuster can read or change another adjuster’s claim, a missing document category returns 500, paused SLA age is wrong for seeded claims, and default sort does not match the contract. Those were found by reading the code and calling the API, not by the original test run.
+- Time impact (faster/slower than doing it manually): Faster for scaffolding, seed data, and the first test suite. The uncovered paths mean the first green test run overstated how complete the API was.
 
-## Phase 3 — Angular frontend
+## Entry 4: Phase 3 — Angular frontend
 
-- Date: 2026-12-20
-- Phase: 3
-- Goal: Build the adjuster UI against the approved OpenAPI contract: caseload, claim detail, status change, notes, documents, messages, exposure, and stale-write handling.
-- Options considered:
-  - Server state: TanStack Query for Angular; HttpClient plus component signals; NgRx
-  - Local state: Angular signals for filters, forms, and the conflict banner
-- Decision:
-  - TanStack Query holds caseload, exposure, claim detail, notes, events, documents, and messages
-  - Signals hold filters, form fields, and the conflict banner
-  - Writes send `If-Match`. A `VERSION_CONFLICT` reloads the claim and asks the adjuster to review and retry
-  - Exposure is scoped to the acting adjuster and stays grouped by market
-  - Angular 19 uses `@tanstack/angular-query-experimental` because the stable Angular Query package requires Angular 20.1 or later
-- Cuts:
-  - Auth
-  - Batch document upload
-  - Live repairer delivery
-  - FX conversion
-  - Manager dashboards
-- Tests:
-  - Component tests for the shell, caseload loading/list/empty/error states, claim detail, rejection-reason validation, and 409 reload
-  - Browser check of caseload filters, claim note, stale write, mobile layout, and adjuster switch
-- Risks:
-  - TanStack Query for Angular remains experimental on Angular 19
-  - Changing the acting adjuster reloads the page so cached queries cannot leak across adjusters
-- Suggested commit: `feat: add Angular claims workbench UI`
-- My decision / override: Accepted. TanStack Query, signals, and the current Angular workbench slice are fine.
+- Prompt / intent: Build the Angular UI against the approved API: sortable and filterable caseload, visible exposure, claim detail with timeline, documents, notes, and status change, loading/empty/error states, 409 handling, and component tests. Explain state management before coding.
+- What AI proposed: TanStack Query for server state and Angular signals for filters, forms, and the conflict banner. Caseload and claim detail, including reserve and repairer messages. Writes send `If-Match`. A version conflict reloads the claim. Angular 19 uses `@tanstack/angular-query-experimental` because the stable package needs a later Angular version.
+- What I accepted / rejected / changed, and why: Accepted. TanStack Query, signals, and the current Angular workbench slice are fine. The UI stayed on the approved API and did not add auth or a second state library.
+- Where AI was wrong or weak (and how I caught it): The acting-adjuster dropdown could show the first adjuster after a switch even when the caseload had changed. That showed up in the browser check and was fixed by marking the selected option. The review also found that the claim screen offers actions the API refuses, paused claims can read as SLA on track, and uploaded files cannot be downloaded. The Windows run later failed because the README led with `./mvnw`, which Command Prompt cannot execute.
+- Time impact (faster/slower than doing it manually): Faster for the screens, API client, and component tests. Browser checking and the later review were necessary because the first UI pass missed the adjuster dropdown and several refused actions.

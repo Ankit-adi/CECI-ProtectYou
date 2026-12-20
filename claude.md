@@ -17,3 +17,12 @@ Rules:
 - After each phase, append an entry to docs/AI_JOURNAL.md (format below) and
   suggest a commit message. Leave a "My decision / override" line blank for me
   to fill in.
+
+Journal format:
+
+## Entry N: <phase>
+- Prompt / intent:
+- What AI proposed:
+- What I accepted / rejected / changed, and why:
+- Where AI was wrong or weak (and how I caught it):
+- Time impact (faster/slower than doing it manually):
