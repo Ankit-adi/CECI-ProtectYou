@@ -7,8 +7,9 @@ Thumbs.db
 .vscode/
 *.iml
 
-# Backend (Phase 2)
+# Backend
 backend/target/
+backend/data/
 backend/.mvn/wrapper/maven-wrapper.jar
 *.db
 *.db-journal

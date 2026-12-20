@@ -57,3 +57,30 @@
   - `claude.md` still omits the journal format that was described as “below”
 - Suggested commit: `docs: add stack ADRs and revise Claims Workbench OpenAPI`
 - My decision / override:
+
+## Phase 2 — Backend API
+
+- Date: 2026-12-20
+- Phase: 2
+- Goal: Implement the Spring Boot API against the approved OpenAPI contract, with seed data, validation, concurrency, audit events, and tests.
+- Options considered:
+  - Build tool: Maven wrapper vs Gradle
+  - Persistence: Spring Data JPA vs JdbcTemplate
+- Decision:
+  - Maven wrapper and Spring Data JPA, as chosen
+  - Layered controllers, services, and repositories
+  - 20 seeded claims across six markets
+  - `ETag` / `If-Match` on claim writes
+  - Audit event on every claim change
+- Cuts:
+  - Angular UI
+  - Batch document upload and `207` partial success
+  - Auth, virus scanning, live repairer delivery, FX conversion
+- Tests:
+  - Unit tests for status-transition rules
+  - Integration tests for list, detail, transition, conflict, validation, reserve, notes, upload, and exposure
+- Risks:
+  - SQLite write concurrency is limited; version checks still protect stale updates
+  - Local file upload can leave an orphan file if cleanup fails after a metadata error
+- Suggested commit: `feat: implement Claims Workbench Spring Boot API`
+- My decision / override:

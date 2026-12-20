@@ -6,7 +6,7 @@ The OpenAPI contract in [`openapi/claims-workbench.yaml`](openapi/claims-workben
 
 ## Current status
 
-ADRs and a revised OpenAPI draft are ready for review. Backend and frontend are not implemented yet.
+The Spring Boot backend is implemented. The Angular frontend is not implemented yet.
 
 ## Layout
 
@@ -46,16 +46,13 @@ docs/        ADRs, cuts, and AI journal
 
 ## Run locally
 
-Phase 1 has no runnable services. After later phases:
-
 ```bash
 # Backend
 cd backend
 ./mvnw spring-boot:run
 
-# Frontend
-cd frontend
-npm start
+# Backend tests
+./mvnw test
 ```
 
-The API will listen on `http://127.0.0.1:18421`. The Angular app will listen on `http://127.0.0.1:18422`.
+The API listens on `http://127.0.0.1:18421`. Call it with an `X-Adjuster-Id` header such as `adj-uk-1`.
