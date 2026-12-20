@@ -6,7 +6,7 @@ The OpenAPI contract in [`openapi/claims-workbench.yaml`](openapi/claims-workben
 
 ## Current status
 
-The Spring Boot backend is implemented. The Angular frontend is not implemented yet.
+The Spring Boot backend and Angular frontend are implemented.
 
 ## Layout
 
@@ -56,3 +56,15 @@ cd backend
 ```
 
 The API listens on `http://127.0.0.1:18421`. Call it with an `X-Adjuster-Id` header such as `adj-uk-1`.
+
+```bash
+# Frontend
+cd frontend
+npm install
+npm start
+
+# Frontend tests
+npm test
+```
+
+The UI listens on `http://127.0.0.1:18422` and proxies `/api` to the backend. Choose an acting adjuster in the header.

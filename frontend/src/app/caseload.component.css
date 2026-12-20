@@ -1,0 +1,53 @@
+.hero {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.filters input {
+  grid-column: 1 / -1;
+}
+
+.table-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+
+th, td {
+  text-align: left;
+  padding: 0.65rem 0.4rem;
+  border-bottom: 1px solid #eee4d6;
+  vertical-align: top;
+}
+
+.breach { color: #9b2c2c; font-weight: 600; margin-left: 0.35rem; }
+.paused { color: #8a5a00; margin-left: 0.35rem; }
+
+.exposure ul { padding-left: 1.1rem; margin: 0.4rem 0 0; }
+
+.count { margin: 0 0 0.5rem; }
+
+.linkish {
+  margin-left: 0.5rem;
+  background: none;
+  border: 0;
+  color: #10233f;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+@media (max-width: 800px) {
+  .hero { grid-template-columns: 1fr; }
+}

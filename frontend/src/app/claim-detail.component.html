@@ -1,0 +1,158 @@
+<p><a routerLink="/">Back to caseload</a></p>
+
+@if (claimQuery.isPending()) {
+  <p class="panel muted">Loading claim…</p>
+} @else if (claimQuery.isError()) {
+  <div class="banner error">
+    Could not load this claim.
+    <button type="button" class="linkish" (click)="retry()">Retry</button>
+  </div>
+} @else if (!claim()) {
+  <p class="panel muted">Claim not found.</p>
+} @else {
+  @if (conflictMessage()) {
+    <p class="banner warn">{{ conflictMessage() }}</p>
+  }
+  @if (actionError()) {
+    <p class="banner error">{{ actionError() }}</p>
+  }
+
+  <section class="panel heading">
+    <div>
+      <h1>{{ claim()!.claimNumber }}</h1>
+      <p class="muted">{{ claim()!.status }} · {{ claim()!.priority }} · version {{ claim()!.version }}</p>
+    </div>
+    <div>
+      <strong>{{ claim()!.reserve.amount }} {{ claim()!.reserve.currency }}</strong>
+      <div class="muted">{{ claim()!.sla.ageHours }}h · {{ claim()!.sla.breached ? 'SLA breached' : 'SLA on track' }}</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <article class="panel">
+      <h2>Claimant and policy</h2>
+      <p><strong>{{ claim()!.claimant.name }}</strong></p>
+      <p>{{ claim()!.claimant.email }} · {{ claim()!.claimant.phone }}</p>
+      <p>{{ claim()!.claimant.address }}</p>
+      <p>Policy {{ claim()!.policy.policyNumber }} · {{ claim()!.policy.market }} · {{ claim()!.policy.lineOfBusiness }}</p>
+      <p>{{ claim()!.description }}</p>
+      <p class="muted">{{ claim()!.location }} · {{ claim()!.incidentDate }}</p>
+      @if (claim()!.repairer) {
+        <p>Repairer {{ claim()!.repairer!.name }}</p>
+      } @else {
+        <p class="muted">No partner repairer assigned.</p>
+      }
+    </article>
+
+    <article class="panel">
+      <h2>Status change</h2>
+      @if (claim()!.allowedTransitions.length === 0) {
+        <p class="muted">No further transitions.</p>
+      } @else {
+        <div class="actions">
+          @for (status of claim()!.allowedTransitions; track status) {
+            <button type="button" (click)="changeStatus(status)" [disabled]="transitionMutation.isPending()">
+              Move to {{ status }}
+            </button>
+          }
+        </div>
+        @if (claim()!.allowedTransitions.includes('REJECTED')) {
+          <label>
+            Rejection reason
+            <input [value]="rejectReason()" (input)="rejectReason.set(($any($event.target)).value)" />
+          </label>
+        }
+      }
+
+      <h2>Reserve</h2>
+      <label>
+        Amount
+        <input [value]="reserveAmount()" (input)="reserveAmount.set(($any($event.target)).value)" placeholder="{{ claim()!.reserve.amount }}" />
+      </label>
+      <label>
+        Reason
+        <input [value]="reserveReason()" (input)="reserveReason.set(($any($event.target)).value)" />
+      </label>
+      <button type="button" (click)="submitReserve()" [disabled]="reserveMutation.isPending()">Update reserve</button>
+    </article>
+  </section>
+
+  <section class="grid">
+    <article class="panel">
+      <h2>Notes</h2>
+      @if (notesQuery.isPending()) {
+        <p class="muted">Loading notes…</p>
+      } @else if (notesQuery.isError()) {
+        <p class="error">Could not load notes.</p>
+      } @else if ((notesQuery.data() ?? []).length === 0) {
+        <p class="muted">No notes yet.</p>
+      } @else {
+        <ul>
+          @for (note of notesQuery.data() ?? []; track note.id) {
+            <li><strong>{{ note.authorId }}</strong> · {{ note.body }}</li>
+          }
+        </ul>
+      }
+      <textarea rows="3" [value]="noteBody()" (input)="noteBody.set(($any($event.target)).value)"></textarea>
+      <button type="button" (click)="submitNote()" [disabled]="noteMutation.isPending()">Add note</button>
+    </article>
+
+    <article class="panel">
+      <h2>Documents</h2>
+      @if (documentsQuery.isPending()) {
+        <p class="muted">Loading documents…</p>
+      } @else if (documentsQuery.isError()) {
+        <p class="error">Could not load documents.</p>
+      } @else if ((documentsQuery.data() ?? []).length === 0) {
+        <p class="muted">No documents uploaded.</p>
+      } @else {
+        <ul>
+          @for (doc of documentsQuery.data() ?? []; track doc.id) {
+            <li>{{ doc.fileName }} · {{ doc.category }}</li>
+          }
+        </ul>
+      }
+      <input type="file" (change)="onFileSelected($event)" />
+      <select [value]="category()" (change)="category.set(($any($event.target)).value)">
+        <option>PHOTO</option><option>ESTIMATE</option><option>POLICE_REPORT</option><option>POLICY</option><option>OTHER</option>
+      </select>
+      <button type="button" (click)="upload()" [disabled]="uploadMutation.isPending()">Upload document</button>
+    </article>
+  </section>
+
+  <section class="panel messages">
+    <h2>Repairer messages</h2>
+    @if (messagesQuery.isPending()) {
+      <p class="muted">Loading messages…</p>
+    } @else if (messagesQuery.isError()) {
+      <p class="error">Could not load messages.</p>
+    } @else if ((messagesQuery.data() ?? []).length === 0) {
+      <p class="muted">No messages on this claim yet.</p>
+    } @else {
+      <ul>
+        @for (message of messagesQuery.data() ?? []; track message.id) {
+          <li><strong>{{ message.authorRole }} · {{ message.authorId }}</strong> · {{ message.body }}</li>
+        }
+      </ul>
+    }
+    <textarea rows="3" [value]="messageBody()" (input)="messageBody.set(($any($event.target)).value)"></textarea>
+    <button type="button" (click)="submitMessage()" [disabled]="messageMutation.isPending()">Send message</button>
+  </section>
+
+  <section class="panel">
+    <h2>Timeline</h2>
+    @if (eventsQuery.isPending()) {
+      <p class="muted">Loading timeline…</p>
+    } @else if (eventsQuery.isError()) {
+      <p class="error">Could not load the timeline.</p>
+    } @else if ((eventsQuery.data() ?? []).length === 0) {
+      <p class="muted">No events recorded.</p>
+    } @else {
+      <ol>
+        @for (event of eventsQuery.data() ?? []; track event.id) {
+          <li><strong>{{ event.type }}</strong> · {{ event.summary }} · {{ event.createdAt }}</li>
+        }
+      </ol>
+    }
+  </section>
+}

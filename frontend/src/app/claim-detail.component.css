@@ -1,0 +1,52 @@
+.heading, .grid {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.heading {
+  grid-template-columns: 1fr auto;
+  align-items: start;
+}
+
+.grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+button {
+  background: #10233f;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.6; }
+
+.linkish {
+  margin-left: 0.5rem;
+  background: none;
+  color: #10233f;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.messages { margin-bottom: 1rem; }
+
+input, select, textarea {
+  width: 100%;
+  margin: 0.4rem 0 0.7rem;
+  padding: 0.4rem;
+}
+
+@media (max-width: 800px) {
+  .heading, .grid { grid-template-columns: 1fr; }
+}

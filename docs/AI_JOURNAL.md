@@ -84,3 +84,32 @@
   - Local file upload can leave an orphan file if cleanup fails after a metadata error
 - Suggested commit: `feat: implement Claims Workbench Spring Boot API`
 - My decision / override: Accepted. Maven wrapper, JPA, and the current API slice are fine.
+
+## Phase 3 — Angular frontend
+
+- Date: 2026-12-20
+- Phase: 3
+- Goal: Build the adjuster UI against the approved OpenAPI contract: caseload, claim detail, status change, notes, documents, messages, exposure, and stale-write handling.
+- Options considered:
+  - Server state: TanStack Query for Angular; HttpClient plus component signals; NgRx
+  - Local state: Angular signals for filters, forms, and the conflict banner
+- Decision:
+  - TanStack Query holds caseload, exposure, claim detail, notes, events, documents, and messages
+  - Signals hold filters, form fields, and the conflict banner
+  - Writes send `If-Match`. A `VERSION_CONFLICT` reloads the claim and asks the adjuster to review and retry
+  - Exposure is scoped to the acting adjuster and stays grouped by market
+  - Angular 19 uses `@tanstack/angular-query-experimental` because the stable Angular Query package requires Angular 20.1 or later
+- Cuts:
+  - Auth
+  - Batch document upload
+  - Live repairer delivery
+  - FX conversion
+  - Manager dashboards
+- Tests:
+  - Component tests for the shell, caseload loading/list/empty/error states, claim detail, rejection-reason validation, and 409 reload
+  - Browser check of caseload filters, claim note, stale write, mobile layout, and adjuster switch
+- Risks:
+  - TanStack Query for Angular remains experimental on Angular 19
+  - Changing the acting adjuster reloads the page so cached queries cannot leak across adjusters
+- Suggested commit: `feat: add Angular claims workbench UI`
+- My decision / override:

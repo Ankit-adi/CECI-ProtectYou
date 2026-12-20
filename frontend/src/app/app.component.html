@@ -1,0 +1,14 @@
+<header class="topbar">
+  <a routerLink="/" class="brand">ProtectYou Claims</a>
+  <label class="adjuster">
+    Acting adjuster
+    <select [value]="session.adjusterId()" (change)="onAdjusterChange($event)">
+      @for (adjuster of adjusters; track adjuster.id) {
+        <option [value]="adjuster.id" [selected]="adjuster.id === session.adjusterId()">{{ adjuster.name }} · {{ adjuster.market }}</option>
+      }
+    </select>
+  </label>
+</header>
+<main>
+  <router-outlet />
+</main>

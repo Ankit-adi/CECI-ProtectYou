@@ -1,0 +1,104 @@
+<section class="hero">
+  <div>
+    <h1>Caseload</h1>
+    <p class="muted">Open and closed claims assigned to the acting adjuster. Default order is SLA breach, then priority, then age.</p>
+  </div>
+  <div class="panel exposure">
+    <h2>Outstanding exposure</h2>
+    @if (exposureQuery.isPending()) {
+      <p class="muted">Loading exposure…</p>
+    } @else if (exposureQuery.isError()) {
+      <p class="error">Could not load exposure.</p>
+      <button type="button" class="linkish" (click)="retry()">Retry</button>
+    } @else if ((exposureQuery.data()?.buckets ?? []).length === 0) {
+      <p class="muted">No outstanding reserve on open claims.</p>
+    } @else {
+      <p>{{ exposureQuery.data()?.openClaimCount }} open claims</p>
+      <ul>
+        @for (bucket of exposureQuery.data()?.buckets ?? []; track bucket.market) {
+          <li>{{ bucket.market }} · {{ bucket.outstandingReserve }} {{ bucket.currency }} · {{ bucket.openClaimCount }} claims</li>
+        }
+      </ul>
+    }
+  </div>
+</section>
+
+<section class="panel filters">
+  <input placeholder="Search claim, claimant, policy" [value]="filters().q" (input)="updateFilter('q', $event)" />
+  <select [value]="filters().market" (change)="updateFilter('market', $event)">
+    <option value="">All markets</option>
+    <option>UK</option><option>IE</option><option>DE</option><option>FR</option><option>NL</option><option>ES</option>
+  </select>
+  <select [value]="filters().lineOfBusiness" (change)="updateFilter('lineOfBusiness', $event)">
+    <option value="">Motor and property</option>
+    <option value="MOTOR">Motor</option>
+    <option value="PROPERTY">Property</option>
+  </select>
+  <select [value]="filters().status" (change)="updateFilter('status', $event)">
+    <option value="">All statuses</option>
+    <option>SUBMITTED</option><option>ASSIGNED</option><option>UNDER_REVIEW</option>
+    <option>ADDITIONAL_INFO_REQUIRED</option><option>APPROVED</option><option>REJECTED</option>
+    <option>SETTLED</option><option>CLOSED</option>
+  </select>
+  <select [value]="filters().priority" (change)="updateFilter('priority', $event)">
+    <option value="">All priorities</option>
+    <option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option>
+  </select>
+  <select [value]="filters().slaBreached" (change)="updateFilter('slaBreached', $event)">
+    <option value="">SLA any</option>
+    <option value="true">SLA breached</option>
+    <option value="false">SLA on track</option>
+  </select>
+  <select [value]="filters().sort" (change)="updateFilter('sort', $event)">
+    <option value="sla">Sort by SLA</option>
+    <option value="priority">Sort by priority</option>
+    <option value="age">Sort by age</option>
+    <option value="updatedAt">Sort by updated</option>
+  </select>
+</section>
+
+@if (claimsQuery.isPending()) {
+  <p class="panel muted">Loading caseload…</p>
+} @else if (claimsQuery.isError()) {
+  <div class="banner error">
+    Could not load the caseload. Check that the API is running, then retry.
+    <button type="button" class="linkish" (click)="retry()">Retry</button>
+  </div>
+} @else if (claims().length === 0) {
+  <p class="panel muted">No claims match these filters.</p>
+} @else {
+  <p class="muted count">{{ total() }} claims</p>
+  <div class="table-wrap panel">
+    <table>
+      <thead>
+        <tr>
+          <th>Claim</th>
+          <th>Claimant</th>
+          <th>Status</th>
+          <th>Priority</th>
+          <th>SLA</th>
+          <th>Reserve</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (claim of claims(); track claim.id) {
+          <tr>
+            <td>
+              <a [routerLink]="['/claims', claim.id]">{{ claim.claimNumber }}</a>
+              <div class="muted">{{ claim.market }} · {{ claim.lineOfBusiness }}</div>
+            </td>
+            <td>{{ claim.claimantName }}</td>
+            <td>{{ claim.status }}</td>
+            <td>{{ claim.priority }}</td>
+            <td>
+              {{ claim.sla.ageHours }}h
+              @if (claim.sla.breached) { <span class="breach">Breached</span> }
+              @if (claim.sla.paused) { <span class="paused">Paused</span> }
+            </td>
+            <td>{{ claim.reserve.amount }} {{ claim.reserve.currency }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
