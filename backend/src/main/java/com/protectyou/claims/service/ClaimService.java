@@ -101,6 +101,7 @@ public class ClaimService {
         String assigneeId = query.assigneeId() == null || query.assigneeId().isBlank()
                 ? adjusterId
                 : query.assigneeId();
+        requireOwnAssignee(adjusterId, assigneeId);
         List<Claim> claims = claimRepository.findAll(specification(query, assigneeId));
         List<ClaimSummaryDto> items = claims.stream()
                 .map(claim -> mapper.toSummary(claim, now))
@@ -111,13 +112,13 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public ClaimDetailDto get(String claimId) {
-        return mapper.toDetail(requireClaim(claimId), clock.instant());
+    public ClaimDetailDto get(String claimId, String adjusterId) {
+        return mapper.toDetail(requireAccessibleClaim(claimId, adjusterId), clock.instant());
     }
 
     @Transactional
     public ClaimDetailDto transition(String claimId, String adjusterId, String ifMatch, TransitionRequest request) {
-        Claim claim = requireWritableClaim(claimId, ifMatch);
+        Claim claim = requireWritableClaim(claimId, adjusterId, ifMatch);
         ClaimStatus from = claim.getStatus();
         ClaimStatus to = request.toStatus();
         if (!StatusTransitionRules.isAllowed(from, to)) {
@@ -151,7 +152,7 @@ public class ClaimService {
 
     @Transactional
     public ClaimDetailDto updateReserve(String claimId, String adjusterId, String ifMatch, ReserveUpdateRequest request) {
-        Claim claim = requireWritableClaim(claimId, ifMatch);
+        Claim claim = requireWritableClaim(claimId, adjusterId, ifMatch);
         rejectIfClosed(claim);
         BigDecimal amount = parseAmount(request.amount());
         Instant now = clock.instant();
@@ -165,14 +166,14 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public List<ClaimNoteDto> listNotes(String claimId) {
-        requireClaim(claimId);
+    public List<ClaimNoteDto> listNotes(String claimId, String adjusterId) {
+        requireAccessibleClaim(claimId, adjusterId);
         return noteRepository.findByClaimIdOrderByCreatedAtAsc(claimId).stream().map(mapper::toNote).toList();
     }
 
     @Transactional
     public ClaimNoteDto addNote(String claimId, String adjusterId, String ifMatch, AddNoteRequest request) {
-        Claim claim = requireWritableClaim(claimId, ifMatch);
+        Claim claim = requireWritableClaim(claimId, adjusterId, ifMatch);
         rejectIfClosed(claim);
         Instant now = clock.instant();
         ClaimNote note = new ClaimNote(UUID.randomUUID().toString(), claimId, adjusterId, request.body().trim(), now);
@@ -183,21 +184,41 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public List<ClaimEventDto> listEvents(String claimId) {
-        requireClaim(claimId);
+    public List<ClaimEventDto> listEvents(String claimId, String adjusterId) {
+        requireAccessibleClaim(claimId, adjusterId);
         return eventRepository.findByClaimIdOrderByCreatedAtAsc(claimId).stream().map(mapper::toEvent).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<ClaimDocumentDto> listDocuments(String claimId) {
-        requireClaim(claimId);
+    public List<ClaimDocumentDto> listDocuments(String claimId, String adjusterId) {
+        requireAccessibleClaim(claimId, adjusterId);
         return documentRepository.findByClaimIdOrderByUploadedAtAsc(claimId).stream().map(mapper::toDocument).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public StoredDocument downloadDocument(String claimId, String documentId, String adjusterId) {
+        requireAccessibleClaim(claimId, adjusterId);
+        ClaimDocument document = documentRepository.findById(documentId)
+                .filter(item -> claimId.equals(item.getClaimId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.DOCUMENT_NOT_FOUND,
+                        "Document not found: " + documentId));
+        Path path = Path.of(document.getStoragePath());
+        if (!Files.isRegularFile(path)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.DOCUMENT_NOT_FOUND,
+                    "Document file is missing: " + documentId);
+        }
+        try {
+            return new StoredDocument(document.getFileName(), document.getContentType(), Files.readAllBytes(path));
+        } catch (IOException ex) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR,
+                    "Could not read uploaded file");
+        }
     }
 
     @Transactional
     public ClaimDocumentDto uploadDocument(String claimId, String adjusterId, String ifMatch, MultipartFile file,
                                            DocumentCategory category) {
-        Claim claim = requireWritableClaim(claimId, ifMatch);
+        Claim claim = requireWritableClaim(claimId, adjusterId, ifMatch);
         rejectIfClosed(claim);
         if (file == null || file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "A file is required",
@@ -250,14 +271,14 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public List<ClaimMessageDto> listMessages(String claimId) {
-        requireClaim(claimId);
+    public List<ClaimMessageDto> listMessages(String claimId, String adjusterId) {
+        requireAccessibleClaim(claimId, adjusterId);
         return messageRepository.findByClaimIdOrderByCreatedAtAsc(claimId).stream().map(mapper::toMessage).toList();
     }
 
     @Transactional
     public ClaimMessageDto sendMessage(String claimId, String adjusterId, String ifMatch, SendMessageRequest request) {
-        Claim claim = requireWritableClaim(claimId, ifMatch);
+        Claim claim = requireWritableClaim(claimId, adjusterId, ifMatch);
         if (claim.getStatus() == ClaimStatus.CLOSED) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CLAIM_CLOSED, "Cannot message on a closed claim");
         }
@@ -275,11 +296,13 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public ExposureSummaryDto exposure(MarketCode market, LineOfBusiness lineOfBusiness, String assigneeId) {
+    public ExposureSummaryDto exposure(String adjusterId, MarketCode market, LineOfBusiness lineOfBusiness, String assigneeId) {
+        String scopedAssignee = assigneeId == null || assigneeId.isBlank() ? adjusterId : assigneeId;
+        requireOwnAssignee(adjusterId, scopedAssignee);
         Instant now = clock.instant();
         List<Claim> claims = claimRepository.findAll(specification(
-                new ClaimQuery(market, lineOfBusiness, null, null, null, assigneeId, null, "updatedAt"),
-                assigneeId
+                new ClaimQuery(market, lineOfBusiness, null, null, null, scopedAssignee, null, "updatedAt"),
+                scopedAssignee
         ));
         Map<MarketCode, BigDecimal> totals = new EnumMap<>(MarketCode.class);
         Map<MarketCode, Integer> counts = new EnumMap<>(MarketCode.class);
@@ -380,8 +403,25 @@ public class ClaimService {
                         "Claim not found: " + claimId));
     }
 
-    private Claim requireWritableClaim(String claimId, String ifMatch) {
+    private Claim requireAccessibleClaim(String claimId, String adjusterId) {
         Claim claim = requireClaim(claimId);
+        if (claim.getAssigneeId() != null && !claim.getAssigneeId().isBlank()
+                && !claim.getAssigneeId().equals(adjusterId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
+                    "Only the assigned adjuster can access this claim");
+        }
+        return claim;
+    }
+
+    private void requireOwnAssignee(String adjusterId, String assigneeId) {
+        if (!adjusterId.equals(assigneeId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
+                    "Adjusters can list only their own caseload");
+        }
+    }
+
+    private Claim requireWritableClaim(String claimId, String adjusterId, String ifMatch) {
+        Claim claim = requireAccessibleClaim(claimId, adjusterId);
         int current = mapper.apiVersion(claim);
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new ApiException(HttpStatus.PRECONDITION_FAILED, ErrorCode.PRECONDITION_REQUIRED,

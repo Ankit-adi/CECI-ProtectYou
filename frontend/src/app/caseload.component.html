@@ -49,6 +49,13 @@
     <option value="true">SLA breached</option>
     <option value="false">SLA on track</option>
   </select>
+  <select aria-label="Assignee" [value]="filters().assigneeId" (change)="updateFilter('assigneeId', $event)">
+    @for (adjuster of adjusters; track adjuster.id) {
+      <option [value]="adjuster.id" [selected]="adjuster.id === filters().assigneeId">
+        {{ adjuster.name }} · {{ adjuster.market }}
+      </option>
+    }
+  </select>
   <select [value]="filters().sort" (change)="updateFilter('sort', $event)">
     <option value="sla">Sort by SLA</option>
     <option value="priority">Sort by priority</option>
@@ -61,7 +68,7 @@
   <p class="panel muted">Loading caseload…</p>
 } @else if (claimsQuery.isError()) {
   <div class="banner error">
-    Could not load the caseload. Check that the API is running, then retry.
+    {{ caseloadError() }}
     <button type="button" class="linkish" (click)="retry()">Retry</button>
   </div>
 } @else if (claims().length === 0) {

@@ -18,6 +18,10 @@ import com.protectyou.claims.domain.Priority;
 import com.protectyou.claims.service.AdjusterService;
 import com.protectyou.claims.service.ClaimQuery;
 import com.protectyou.claims.service.ClaimService;
+import com.protectyou.claims.service.StoredDocument;
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.MediaType;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
@@ -70,7 +74,7 @@ public class ClaimController {
             @PathVariable String claimId
     ) {
         adjusterService.requireAdjuster(adjusterId);
-        ClaimDetailDto detail = claimService.get(claimId);
+        ClaimDetailDto detail = claimService.get(claimId, adjusterId);
         return ResponseEntity.ok().eTag(claimService.etag(detail)).body(detail);
     }
 
@@ -104,7 +108,7 @@ public class ClaimController {
             @PathVariable String claimId
     ) {
         adjusterService.requireAdjuster(adjusterId);
-        return claimService.listNotes(claimId);
+        return claimService.listNotes(claimId, adjusterId);
     }
 
     @PostMapping("/claims/{claimId}/notes")
@@ -116,7 +120,7 @@ public class ClaimController {
     ) {
         adjusterService.requireAdjuster(adjusterId);
         ClaimNoteDto note = claimService.addNote(claimId, adjusterId, ifMatch, request);
-        ClaimDetailDto detail = claimService.get(claimId);
+        ClaimDetailDto detail = claimService.get(claimId, adjusterId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .eTag(claimService.etag(detail))
                 .body(note);
@@ -128,7 +132,7 @@ public class ClaimController {
             @PathVariable String claimId
     ) {
         adjusterService.requireAdjuster(adjusterId);
-        return claimService.listEvents(claimId);
+        return claimService.listEvents(claimId, adjusterId);
     }
 
     @GetMapping("/claims/{claimId}/documents")
@@ -137,7 +141,7 @@ public class ClaimController {
             @PathVariable String claimId
     ) {
         adjusterService.requireAdjuster(adjusterId);
-        return claimService.listDocuments(claimId);
+        return claimService.listDocuments(claimId, adjusterId);
     }
 
     @PostMapping("/claims/{claimId}/documents")
@@ -150,10 +154,38 @@ public class ClaimController {
     ) {
         adjusterService.requireAdjuster(adjusterId);
         ClaimDocumentDto document = claimService.uploadDocument(claimId, adjusterId, ifMatch, file, category);
-        ClaimDetailDto detail = claimService.get(claimId);
+        ClaimDetailDto detail = claimService.get(claimId, adjusterId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .header(HttpHeaders.ETAG, claimService.etag(detail))
                 .body(document);
+    }
+
+    @GetMapping("/claims/{claimId}/documents/{documentId}")
+    public ResponseEntity<byte[]> downloadDocument(
+            @RequestHeader("X-Adjuster-Id") String adjusterId,
+            @PathVariable String claimId,
+            @PathVariable String documentId
+    ) {
+        adjusterService.requireAdjuster(adjusterId);
+        StoredDocument document = claimService.downloadDocument(claimId, documentId, adjusterId);
+        MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        try {
+            mediaType = MediaType.parseMediaType(document.contentType());
+        } catch (IllegalArgumentException ignored) {
+            // Fall back to a generic download type when the stored content type is unusable.
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition(document.fileName()))
+                .body(document.content());
+    }
+
+    private String contentDisposition(String fileName) {
+        ContentDisposition.Builder builder = ContentDisposition.attachment();
+        if (fileName.chars().allMatch(ch -> ch >= 0x20 && ch < 0x7f)) {
+            return builder.filename(fileName).build().toString();
+        }
+        return builder.filename(fileName, StandardCharsets.UTF_8).build().toString();
     }
 
     @GetMapping("/claims/{claimId}/messages")
@@ -162,7 +194,7 @@ public class ClaimController {
             @PathVariable String claimId
     ) {
         adjusterService.requireAdjuster(adjusterId);
-        return claimService.listMessages(claimId);
+        return claimService.listMessages(claimId, adjusterId);
     }
 
     @PostMapping("/claims/{claimId}/messages")
@@ -174,7 +206,7 @@ public class ClaimController {
     ) {
         adjusterService.requireAdjuster(adjusterId);
         ClaimMessageDto message = claimService.sendMessage(claimId, adjusterId, ifMatch, request);
-        ClaimDetailDto detail = claimService.get(claimId);
+        ClaimDetailDto detail = claimService.get(claimId, adjusterId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .eTag(claimService.etag(detail))
                 .body(message);

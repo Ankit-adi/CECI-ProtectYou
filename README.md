@@ -16,7 +16,7 @@ docs/AI_JOURNAL.md
 
 ## Run locally
 
-These commands were run from the repository root on 2026-12-20 with Java 21, Node 22, and Chrome. The backend tests passed (13 tests). The frontend tests passed (9 tests). The API returned the UK caseload, and the UI served on port 18422.
+These commands were run from the repository root on 2026-12-20 with Java 21, Node 22, and Chrome. The backend tests passed (15 tests). The frontend tests passed (11 tests). The API returned the UK caseload, and the UI served on port 18422.
 
 Prerequisites:
 
@@ -85,13 +85,14 @@ npm test
 
 ## What the slice does
 
-- Caseload for the acting adjuster, with search and filters for market, line of business, status, priority, and SLA
+- Caseload for the acting adjuster, with search and filters for market, line of business, status, priority, SLA, and assignee
 - Sort by SLA, priority, age, or last update
 - Outstanding exposure for that adjuster, grouped by market, with no FX conversion
 - Claim detail with claimant, policy, repairer, SLA, and allowed status changes
 - Status transitions with `ETag` / `If-Match`. A stale version returns `409`
+- `X-Adjuster-Id` limits reads and writes to claims assigned to that adjuster, or to unassigned claims. Another adjuster’s claim returns `403`
 - Only the assigned adjuster may approve or reject. Rejection requires a reason
-- Reserve updates, notes, a claim event trail, document upload up to 10 MB, and a local repairer message thread
+- Reserve updates, notes, a claim event trail, document upload up to 10 MB with download of stored files, and a local repairer message thread
 - SLA clock of 72 hours from FNOL. The clock pauses while the claim is `ADDITIONAL_INFO_REQUIRED`
 
 Lifecycle:
@@ -113,22 +114,17 @@ Lifecycle:
 
 These are true of the current code.
 
-- Authentication is not implemented. Any seeded adjuster id can read another adjuster’s claims and can change reserve, notes, documents, and messages on those claims. Approve and reject are the only actions limited to the assignee.
-- A document upload with no `category` currently returns `500` instead of a validation error.
+- Authentication is not implemented. The mock `X-Adjuster-Id` is the authorization boundary. There is still no login, session, or role model.
 - Paused claims report `ageHours` from the pause start. Seeded `ADDITIONAL_INFO_REQUIRED` claims start that pause at FNOL, so the UI can show `0h`. While paused, `breached` is false, and the claim header says the SLA is on track.
 - Default caseload order is SLA breach, then due time, then priority. The contract describes breach, then priority, then age.
 - `sort` values outside the contract fall back to the SLA order. Search text longer than 80 characters is accepted.
-- `GET /exposure/summary` returns every market unless the caller passes `assigneeId`. The UI passes the acting adjuster.
 - The claim screen still offers approve, reject, notes, reserve, upload, and messages when the API will refuse them, including closed claims and claims with no repairer.
-- Uploaded files are stored on disk and listed by name. There is no download endpoint.
 - Reserve amounts with more than two decimal places are rounded.
-- The caseload UI has no assignee filter, although the API accepts `assigneeId`.
 - Batch upload, virus scanning, object storage, live repairer delivery, FX conversion, shared-queue assignment, notifications, and manager dashboards are out of this slice.
 
 ## What I would tackle next
 
-1. Enforce claim access from `X-Adjuster-Id`, so an adjuster can read and change only their own caseload, and return `403` otherwise.
-2. Fix SLA pause accounting and show paused state on the claim header and in the SLA filter.
-3. Return `400` for a missing document category, an unknown sort, and search text over 80 characters. Match the documented default sort.
-4. Add a document download endpoint and hide UI actions the current adjuster cannot complete.
-5. Extend tests to messages, SLA, filters, closed claims, missing `If-Match`, and the frontend API client. Stop the integration tests from depending on leftover seed state.
+1. Fix SLA pause accounting and show paused state on the claim header and in the SLA filter.
+2. Return `400` for an unknown sort and search text over 80 characters. Match the documented default sort.
+3. Hide UI actions the current adjuster cannot complete.
+4. Extend tests to messages, SLA, filters, closed claims, missing `If-Match`, and the frontend API client. Stop the integration tests from depending on leftover seed state.

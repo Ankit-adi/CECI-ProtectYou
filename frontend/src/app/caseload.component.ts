@@ -1,9 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectQuery } from '@tanstack/angular-query-experimental';
-import { ClaimsApiService } from './claims-api.service';
+import { ClaimsApiError, ClaimsApiService } from './claims-api.service';
 import { ClaimFilters } from './models';
-import { SessionService } from './session.service';
+import { ADJUSTERS, SessionService } from './session.service';
 
 @Component({
   selector: 'app-caseload',
@@ -14,6 +14,7 @@ import { SessionService } from './session.service';
 export class CaseloadComponent {
   private readonly api = inject(ClaimsApiService);
   readonly session = inject(SessionService);
+  readonly adjusters = ADJUSTERS;
 
   readonly filters = signal<ClaimFilters>({
     market: '',
@@ -21,6 +22,7 @@ export class CaseloadComponent {
     status: '',
     priority: '',
     slaBreached: '',
+    assigneeId: this.session.adjusterId(),
     q: '',
     sort: 'sla',
   });
@@ -46,5 +48,13 @@ export class CaseloadComponent {
   retry(): void {
     void this.claimsQuery.refetch();
     void this.exposureQuery.refetch();
+  }
+
+  caseloadError(): string {
+    const error = this.claimsQuery.error();
+    if (error instanceof ClaimsApiError && error.body?.message) {
+      return error.body.message;
+    }
+    return 'Could not load the caseload. Check that the API is running, then retry.';
   }
 }

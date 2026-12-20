@@ -112,7 +112,7 @@ class ClaimsApiIntegrationTest {
 
     @Test
     void forbidsApproveByNonAssignee() throws Exception {
-        String etag = etag("clm-1004", "adj-uk-1");
+        String etag = etag("clm-1004", "adj-ie-1");
         mockMvc.perform(post("/api/v1/claims/clm-1004/transitions")
                         .header("X-Adjuster-Id", "adj-uk-1")
                         .header("If-Match", etag)
@@ -120,6 +120,39 @@ class ClaimsApiIntegrationTest {
                         .content("{\"toStatus\":\"APPROVED\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void forbidsReadingOrChangingAnotherAdjustersClaim() throws Exception {
+        mockMvc.perform(get("/api/v1/claims/clm-1004").header("X-Adjuster-Id", "adj-uk-1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(get("/api/v1/claims").header("X-Adjuster-Id", "adj-uk-1").param("assigneeId", "adj-ie-1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        String etag = etag("clm-1004", "adj-ie-1");
+        mockMvc.perform(put("/api/v1/claims/clm-1004/reserve")
+                        .header("X-Adjuster-Id", "adj-uk-1")
+                        .header("If-Match", etag)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"1.00\",\"reason\":\"Should be refused\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void rejectsUploadWithoutCategory() throws Exception {
+        String etag = etag("clm-1001", "adj-uk-1");
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "note.txt", "text/plain", "hello".getBytes());
+        mockMvc.perform(multipart("/api/v1/claims/clm-1001/documents")
+                        .file(file)
+                        .header("X-Adjuster-Id", "adj-uk-1")
+                        .header("If-Match", etag))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     @Test
@@ -153,13 +186,18 @@ class ClaimsApiIntegrationTest {
         String etag = etag("clm-1010", "adj-nl-1");
         MockMultipartFile file = new MockMultipartFile(
                 "file", "damage.jpg", "image/jpeg", "fake-image".getBytes());
-        mockMvc.perform(multipart("/api/v1/claims/clm-1010/documents")
+        MvcResult upload = mockMvc.perform(multipart("/api/v1/claims/clm-1010/documents")
                         .file(file)
                         .param("category", "PHOTO")
                         .header("X-Adjuster-Id", "adj-nl-1")
                         .header("If-Match", etag))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.fileName").value("damage.jpg"));
+                .andExpect(jsonPath("$.fileName").value("damage.jpg"))
+                .andReturn();
+        String documentId = objectMapper.readTree(upload.getResponse().getContentAsString()).get("id").asText();
+        mockMvc.perform(get("/api/v1/claims/clm-1010/documents/" + documentId).header("X-Adjuster-Id", "adj-nl-1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("damage.jpg")));
 
         mockMvc.perform(get("/api/v1/exposure/summary").header("X-Adjuster-Id", "adj-uk-1"))
                 .andExpect(status().isOk())

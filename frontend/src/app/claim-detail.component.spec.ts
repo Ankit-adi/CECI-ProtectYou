@@ -65,6 +65,7 @@ describe('ClaimDetailComponent', () => {
       'listNotes',
       'listEvents',
       'listDocuments',
+      'downloadDocument',
       'listMessages',
       'transition',
       'addNote',
@@ -85,6 +86,7 @@ describe('ClaimDetailComponent', () => {
       },
     ]);
     api.listDocuments.and.resolveTo([]);
+    api.downloadDocument.and.resolveTo();
     api.listMessages.and.resolveTo([]);
 
     await TestBed.configureTestingModule({
@@ -134,6 +136,26 @@ describe('ClaimDetailComponent', () => {
     component.changeStatus('APPROVED');
     await waitForText(root, () => harness.detectChanges(), 'This claim changed since you opened it');
     expect(api.getClaim.calls.count()).toBeGreaterThan(callsBefore);
+  });
+
+  it('opens an uploaded document from the claim', async () => {
+    api.listDocuments.and.resolveTo([
+      {
+        id: 'doc-1',
+        claimId: 'clm-1020',
+        fileName: 'roof.jpg',
+        contentType: 'image/jpeg',
+        sizeBytes: 12,
+        category: 'PHOTO',
+        uploadedBy: 'adj-uk-1',
+        uploadedAt: '2026-12-11T03:00:00Z',
+      },
+    ]);
+    const { root, harness, component } = await openClaim();
+    await waitForText(root, () => harness.detectChanges(), 'roof.jpg');
+    await component.download('doc-1', 'roof.jpg');
+    expect(api.downloadDocument).toHaveBeenCalledWith('clm-1020', 'doc-1', 'roof.jpg');
+    expect(root.textContent).toContain('Open');
   });
 
   it('shows an error state when the claim cannot be loaded', async () => {

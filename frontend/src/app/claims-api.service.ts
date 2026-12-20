@@ -36,6 +36,7 @@ export class ClaimsApiService {
     if (filters.status) params = params.set('status', filters.status);
     if (filters.priority) params = params.set('priority', filters.priority);
     if (filters.slaBreached) params = params.set('slaBreached', filters.slaBreached);
+    if (filters.assigneeId) params = params.set('assigneeId', filters.assigneeId);
     if (filters.q) params = params.set('q', filters.q);
     return this.request(() => this.http.get<ClaimList>('/api/v1/claims', { headers: this.headers(), params }));
   }
@@ -79,6 +80,28 @@ export class ClaimsApiService {
     return this.request(() =>
       this.http.post<ClaimNote>(`/api/v1/claims/${claimId}/notes`, { body }, { headers: this.headers(version) }),
     );
+  }
+
+  async downloadDocument(claimId: string, documentId: string, fileName: string): Promise<void> {
+    try {
+      const blob = await firstValueFrom(
+        this.http.get(`/api/v1/claims/${claimId}/documents/${documentId}`, {
+          headers: this.headers(),
+          responseType: 'blob',
+        }),
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      if (error instanceof HttpErrorResponse) {
+        throw new ClaimsApiError(error.status, await this.readBlobError(error.error));
+      }
+      throw error;
+    }
   }
 
   uploadDocument(claimId: string, version: number, file: File, category: DocumentCategory): Promise<ClaimDocument> {
@@ -132,5 +155,16 @@ export class ClaimsApiService {
       }
       throw error;
     }
+  }
+
+  private async readBlobError(error: unknown): Promise<ApiError | null> {
+    if (error instanceof Blob) {
+      try {
+        return JSON.parse(await error.text()) as ApiError;
+      } catch {
+        return null;
+      }
+    }
+    return (error as ApiError) || null;
   }
 }

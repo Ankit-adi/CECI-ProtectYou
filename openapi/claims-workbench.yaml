@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ProtectYou Claims Workbench API
-  version: 0.2.0
+  version: 0.2.1
   description: |
     Source of truth for the ProtectYou adjuster workbench.
 
@@ -9,7 +9,12 @@ info:
     Lines of business: MOTOR, PROPERTY.
 
     Authentication is out of scope. Callers identify the acting adjuster
-    with `X-Adjuster-Id`. Only the assigned adjuster may approve or reject.
+    with `X-Adjuster-Id`. That mock identity is also the authorization
+    boundary: an adjuster may read or change a claim only when the claim
+    is unassigned or assigned to them. `GET /claims` and
+    `GET /exposure/summary` default `assigneeId` to the acting adjuster.
+    A different `assigneeId` returns `403`. Approve and reject remain
+    limited to the assigned adjuster.
 
     Claim reads return `ETag` equal to `version`. Writes that change a claim
     must send `If-Match`. A stale version returns `409`.
@@ -32,7 +37,7 @@ tags:
   - name: Notes
     description: Adjuster notes and the claim event trail.
   - name: Documents
-    description: Document upload and listing.
+    description: Document upload, listing, and download.
   - name: Messages
     description: Local repairer message thread.
 paths:
@@ -89,6 +94,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -112,6 +119,8 @@ paths:
                 $ref: "#/components/schemas/ClaimDetail"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -132,8 +141,9 @@ paths:
         - REJECTED → CLOSED
         - SETTLED → CLOSED
 
-        APPROVED and REJECTED are allowed only for the assigned adjuster.
-        REJECTED requires `reason`.
+        Only the assigned adjuster, or any known adjuster when the claim
+        is unassigned, may change the claim. APPROVED and REJECTED are
+        allowed only for the assigned adjuster. REJECTED requires `reason`.
         CLOSED is terminal.
       parameters:
         - $ref: "#/components/parameters/AdjusterIdHeader"
@@ -199,6 +209,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -227,6 +239,8 @@ paths:
                   $ref: "#/components/schemas/ClaimNote"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -259,6 +273,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -287,6 +303,8 @@ paths:
                   $ref: "#/components/schemas/ClaimEvent"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -311,6 +329,8 @@ paths:
                   $ref: "#/components/schemas/ClaimDocument"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -325,6 +345,9 @@ paths:
 
         A batch upload may be added later. If a later batch stores some
         files and rejects others, that endpoint will return `207`.
+
+        `file` and `category` are required. A missing `category` returns
+        `400` with `VALIDATION_ERROR`.
       parameters:
         - $ref: "#/components/parameters/AdjusterIdHeader"
         - $ref: "#/components/parameters/ClaimId"
@@ -356,6 +379,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -368,6 +393,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/documents/{documentId}:
+    get:
+      tags: [Documents]
+      operationId: downloadClaimDocument
+      summary: Download a stored claim document
+      description: |
+        Returns the stored file bytes. Callers must send `X-Adjuster-Id`.
+        The response sets `Content-Disposition` to an attachment using the
+        original file name.
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stored file
+          headers:
+            Content-Disposition:
+              description: Attachment file name
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/DocumentNotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -390,6 +454,8 @@ paths:
                   $ref: "#/components/schemas/ClaimMessage"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -422,6 +488,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -443,7 +511,8 @@ paths:
       description: |
         Exposure is the sum of current reserves on claims that are not
         SETTLED or CLOSED. Totals are grouped by market because currencies
-        differ. This slice does not convert FX.
+        differ. This slice does not convert FX. `assigneeId` defaults to
+        the acting adjuster. A different `assigneeId` returns `403`.
       parameters:
         - $ref: "#/components/parameters/AdjusterIdHeader"
         - $ref: "#/components/parameters/MarketQuery"
@@ -453,6 +522,7 @@ paths:
             $ref: "#/components/schemas/LineOfBusiness"
         - name: assigneeId
           in: query
+          description: Defaults to the acting adjuster when omitted.
           schema:
             type: string
       responses:
@@ -466,6 +536,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -516,13 +588,19 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Forbidden:
-      description: Acting adjuster is not the assignee for approve or reject
+      description: Acting adjuster is not allowed to access this claim or caseload
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
     NotFound:
       description: Claim not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    DocumentNotFound:
+      description: Document not found
       content:
         application/json:
           schema:
@@ -590,6 +668,7 @@ components:
         - UNKNOWN_ADJUSTER
         - FORBIDDEN
         - CLAIM_NOT_FOUND
+        - DOCUMENT_NOT_FOUND
         - VERSION_CONFLICT
         - PRECONDITION_REQUIRED
         - ILLEGAL_TRANSITION

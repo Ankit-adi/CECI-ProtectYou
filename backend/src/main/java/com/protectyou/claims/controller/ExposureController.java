@@ -31,6 +31,6 @@ public class ExposureController {
             @RequestParam(required = false) String assigneeId
     ) {
         adjusterService.requireAdjuster(adjusterId);
-        return claimService.exposure(market, lineOfBusiness, assigneeId);
+        return claimService.exposure(adjusterId, market, lineOfBusiness, assigneeId);
     }
 }

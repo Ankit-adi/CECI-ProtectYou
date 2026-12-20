@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -39,9 +40,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             HttpMessageNotReadableException.class,
             MethodArgumentTypeMismatchException.class,
-            MissingServletRequestPartException.class
+            MissingServletRequestPartException.class,
+            MissingServletRequestParameterException.class
     })
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex) {
+        if (ex instanceof MissingServletRequestParameterException missing && "category".equals(missing.getParameterName())) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(
+                    ErrorCode.VALIDATION_ERROR,
+                    "category is required",
+                    List.of(new FieldErrorDto("category", "must not be null")),
+                    null));
+        }
         return ResponseEntity.badRequest().body(new ErrorResponse(
                 ErrorCode.VALIDATION_ERROR, ex.getMessage(), null, null));
     }

@@ -78,6 +78,28 @@ describe('CaseloadComponent', () => {
     expect(text).toContain('12100.00 GBP');
     expect(text).toContain('1 claims');
     expect(text).toContain('Outstanding exposure');
+    expect(text).toContain('Amira Shah');
+    expect(api.listClaims).toHaveBeenCalledWith(jasmine.objectContaining({ assigneeId: 'adj-uk-1' }));
+  });
+
+  it('requests another adjuster’s caseload when the assignee filter changes', async () => {
+    api.listClaims.and.resolveTo(sampleList);
+    api.getExposure.and.resolveTo(sampleExposure);
+    const fixture = TestBed.createComponent(CaseloadComponent);
+    await waitForText(fixture, 'PY-UK-1020');
+    const select = fixture.nativeElement.querySelector('select[aria-label="Assignee"]') as HTMLSelectElement;
+    expect(select).toBeTruthy();
+    select.value = 'adj-ie-1';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    for (let attempt = 0; attempt < 25; attempt++) {
+      if (api.listClaims.calls.allArgs().some((args) => args[0]?.assigneeId === 'adj-ie-1')) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fixture.detectChanges();
+    }
+    expect(api.listClaims).toHaveBeenCalledWith(jasmine.objectContaining({ assigneeId: 'adj-ie-1' }));
   });
 
   it('shows the empty state when no claims match', async () => {

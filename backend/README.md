@@ -22,4 +22,4 @@ macOS or Linux:
 ./mvnw test
 ```
 
-The API listens on `http://127.0.0.1:18421`. Call it with an `X-Adjuster-Id` header such as `adj-uk-1`.
+The API listens on `http://127.0.0.1:18421`. Call it with an `X-Adjuster-Id` header such as `adj-uk-1`. That id must match the claim assignee, except for unassigned claims. A missing document `category` returns `400`. Stored files can be downloaded from `GET /api/v1/claims/{claimId}/documents/{documentId}`.

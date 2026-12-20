@@ -4,7 +4,7 @@
   <p class="panel muted">Loading claim…</p>
 } @else if (claimQuery.isError()) {
   <div class="banner error">
-    Could not load this claim.
+    {{ claimError() }}
     <button type="button" class="linkish" (click)="retry()">Retry</button>
   </div>
 } @else if (!claim()) {
@@ -108,7 +108,10 @@
       } @else {
         <ul>
           @for (doc of documentsQuery.data() ?? []; track doc.id) {
-            <li>{{ doc.fileName }} · {{ doc.category }}</li>
+            <li>
+              {{ doc.fileName }} · {{ doc.category }}
+              <button type="button" class="linkish" (click)="download(doc.id, doc.fileName)">Open</button>
+            </li>
           }
         </ul>
       }

@@ -143,6 +143,23 @@ export class ClaimDetailComponent {
     this.uploadMutation.mutate();
   }
 
+  async download(documentId: string, fileName: string): Promise<void> {
+    this.clearMessages();
+    try {
+      await this.api.downloadDocument(this.claimId(), documentId, fileName);
+    } catch (error) {
+      this.actionError.set(error instanceof Error ? error.message : 'The document could not be opened.');
+    }
+  }
+
+  claimError(): string {
+    const error = this.claimQuery.error();
+    if (error instanceof ClaimsApiError && error.body?.message) {
+      return error.body.message;
+    }
+    return 'Could not load this claim.';
+  }
+
   submitReserve(): void {
     this.clearMessages();
     if (!this.reserveAmount().trim() || !this.reserveReason().trim()) {

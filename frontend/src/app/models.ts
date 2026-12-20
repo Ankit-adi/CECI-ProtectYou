@@ -145,6 +145,7 @@ export interface ClaimFilters {
   status: string;
   priority: string;
   slaBreached: string;
+  assigneeId: string;
   q: string;
   sort: string;
 }
