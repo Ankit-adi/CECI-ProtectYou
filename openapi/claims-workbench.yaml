@@ -1,0 +1,952 @@
+openapi: 3.0.3
+info:
+  title: ProtectYou Claims Workbench API
+  version: 0.2.0
+  description: |
+    Source of truth for the ProtectYou adjuster workbench.
+
+    Markets: UK, IE, DE, FR, NL, ES.
+    Lines of business: MOTOR, PROPERTY.
+
+    Authentication is out of scope. Callers identify the acting adjuster
+    with `X-Adjuster-Id`. Only the assigned adjuster may approve or reject.
+
+    Claim reads return `ETag` equal to `version`. Writes that change a claim
+    must send `If-Match`. A stale version returns `409`.
+
+    SLA is a clock from FNOL. The clock pauses while status is
+    `ADDITIONAL_INFO_REQUIRED`.
+
+    Repairer messages are stored on the claim. Delivery stays local.
+servers:
+  - url: http://127.0.0.1:18421/api/v1
+    description: Local backend
+security: []
+tags:
+  - name: Claims
+    description: Caseload list, filters, and claim detail.
+  - name: Transitions
+    description: Claim status lifecycle.
+  - name: Reserves
+    description: Reserve updates and outstanding exposure.
+  - name: Notes
+    description: Adjuster notes and the claim event trail.
+  - name: Documents
+    description: Document upload and listing.
+  - name: Messages
+    description: Local repairer message thread.
+paths:
+  /claims:
+    get:
+      tags: [Claims]
+      operationId: listClaims
+      summary: List and filter the adjuster caseload
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/MarketQuery"
+        - name: lineOfBusiness
+          in: query
+          schema:
+            $ref: "#/components/schemas/LineOfBusiness"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ClaimStatus"
+        - name: priority
+          in: query
+          schema:
+            $ref: "#/components/schemas/Priority"
+        - name: slaBreached
+          in: query
+          schema:
+            type: boolean
+        - name: assigneeId
+          in: query
+          description: Defaults to the acting adjuster when omitted.
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: Search claim number, claimant name, policy number, or registration / property reference.
+          schema:
+            type: string
+            maxLength: 80
+        - name: sort
+          in: query
+          description: Default sort is SLA breach, then priority, then age.
+          schema:
+            type: string
+            enum: [sla, priority, age, updatedAt]
+            default: sla
+      responses:
+        "200":
+          description: Filtered caseload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimList"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}:
+    get:
+      tags: [Claims]
+      operationId: getClaim
+      summary: Get claim detail, including claimant, policy, reserve, and SLA
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+      responses:
+        "200":
+          description: Claim detail
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimDetail"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/transitions:
+    post:
+      tags: [Transitions]
+      operationId: transitionClaim
+      summary: Move a claim to the next valid status
+      description: |
+        Valid transitions:
+        - SUBMITTED → ASSIGNED
+        - ASSIGNED → UNDER_REVIEW
+        - UNDER_REVIEW → ADDITIONAL_INFO_REQUIRED | APPROVED | REJECTED
+        - ADDITIONAL_INFO_REQUIRED → UNDER_REVIEW
+        - APPROVED → SETTLED
+        - REJECTED → CLOSED
+        - SETTLED → CLOSED
+
+        APPROVED and REJECTED are allowed only for the assigned adjuster.
+        REJECTED requires `reason`.
+        CLOSED is terminal.
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransitionRequest"
+      responses:
+        "200":
+          description: Transition applied
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/reserve:
+    put:
+      tags: [Reserves]
+      operationId: updateClaimReserve
+      summary: Update the current claim reserve
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReserveUpdateRequest"
+      responses:
+        "200":
+          description: Reserve updated
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/notes:
+    get:
+      tags: [Notes]
+      operationId: listClaimNotes
+      summary: List adjuster notes for a claim
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+      responses:
+        "200":
+          description: Notes, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimNote"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Notes]
+      operationId: addClaimNote
+      summary: Add a note and append a claim event
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddNoteRequest"
+      responses:
+        "201":
+          description: Note stored and event recorded
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimNote"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/events:
+    get:
+      tags: [Notes]
+      operationId: listClaimEvents
+      summary: List the claim audit trail
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+      responses:
+        "200":
+          description: Events, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimEvent"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/documents:
+    get:
+      tags: [Documents]
+      operationId: listClaimDocuments
+      summary: List documents on a claim
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+      responses:
+        "200":
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimDocument"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Documents]
+      operationId: uploadClaimDocument
+      summary: Upload one document to a claim
+      description: |
+        Accepts one file. The assessment stores the file on local disk.
+        Virus scanning and object storage are out of scope.
+
+        A batch upload may be added later. If a later batch stores some
+        files and rejects others, that endpoint will return `207`.
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, category]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                category:
+                  $ref: "#/components/schemas/DocumentCategory"
+      responses:
+        "201":
+          description: Document stored
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          description: File exceeds 10 MB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /claims/{claimId}/messages:
+    get:
+      tags: [Messages]
+      operationId: listClaimMessages
+      summary: List the local repairer thread
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+      responses:
+        "200":
+          description: Messages, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimMessage"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Messages]
+      operationId: sendClaimMessage
+      summary: Record a local message to the partner repairer
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/ClaimId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
+      responses:
+        "201":
+          description: Message stored on the claim
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimMessage"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Version conflict, missing repairer, or closed claim
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /exposure/summary:
+    get:
+      tags: [Reserves]
+      operationId: getExposureSummary
+      summary: Summarise outstanding liability exposure
+      description: |
+        Exposure is the sum of current reserves on claims that are not
+        SETTLED or CLOSED. Totals are grouped by market because currencies
+        differ. This slice does not convert FX.
+      parameters:
+        - $ref: "#/components/parameters/AdjusterIdHeader"
+        - $ref: "#/components/parameters/MarketQuery"
+        - name: lineOfBusiness
+          in: query
+          schema:
+            $ref: "#/components/schemas/LineOfBusiness"
+        - name: assigneeId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Exposure summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExposureSummary"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/MissingAdjuster"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  headers:
+    ETag:
+      description: Current claim version, quoted. Example `"3"`.
+      schema:
+        type: string
+
+  parameters:
+    AdjusterIdHeader:
+      name: X-Adjuster-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    ClaimId:
+      name: claimId
+      in: path
+      required: true
+      schema:
+        type: string
+    MarketQuery:
+      name: market
+      in: query
+      schema:
+        $ref: "#/components/schemas/MarketCode"
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+
+  responses:
+    ValidationError:
+      description: Validation failed or the status transition is illegal
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MissingAdjuster:
+      description: X-Adjuster-Id is missing or unknown
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Acting adjuster is not the assignee for approve or reject
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Claim not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Claim version does not match If-Match
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PreconditionFailed:
+      description: If-Match header is missing
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    MarketCode:
+      type: string
+      enum: [UK, IE, DE, FR, NL, ES]
+    LineOfBusiness:
+      type: string
+      enum: [MOTOR, PROPERTY]
+    ClaimStatus:
+      type: string
+      enum:
+        - SUBMITTED
+        - ASSIGNED
+        - UNDER_REVIEW
+        - ADDITIONAL_INFO_REQUIRED
+        - APPROVED
+        - REJECTED
+        - SETTLED
+        - CLOSED
+    Priority:
+      type: string
+      enum: [LOW, MEDIUM, HIGH, CRITICAL]
+    DocumentCategory:
+      type: string
+      enum: [PHOTO, ESTIMATE, POLICE_REPORT, POLICY, OTHER]
+    EventType:
+      type: string
+      enum:
+        - CLAIM_SUBMITTED
+        - STATUS_CHANGED
+        - RESERVE_UPDATED
+        - NOTE_ADDED
+        - DOCUMENT_UPLOADED
+        - MESSAGE_SENT
+    MessageAuthorRole:
+      type: string
+      enum: [ADJUSTER, REPAIRER]
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - MISSING_ADJUSTER
+        - UNKNOWN_ADJUSTER
+        - FORBIDDEN
+        - CLAIM_NOT_FOUND
+        - VERSION_CONFLICT
+        - PRECONDITION_REQUIRED
+        - ILLEGAL_TRANSITION
+        - REASON_REQUIRED
+        - REPAIRER_REQUIRED
+        - CLAIM_CLOSED
+        - FILE_TOO_LARGE
+        - INTERNAL_ERROR
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          example: "1250.00"
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+
+    Claimant:
+      type: object
+      required: [id, name, email, phone]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        address:
+          type: string
+
+    Policy:
+      type: object
+      required: [id, policyNumber, market, lineOfBusiness, claimantId, currency]
+      properties:
+        id:
+          type: string
+        policyNumber:
+          type: string
+        market:
+          $ref: "#/components/schemas/MarketCode"
+        lineOfBusiness:
+          $ref: "#/components/schemas/LineOfBusiness"
+        claimantId:
+          type: string
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+
+    Repairer:
+      type: object
+      required: [id, name, market]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        market:
+          $ref: "#/components/schemas/MarketCode"
+
+    Sla:
+      type: object
+      required: [dueAt, breached, paused, ageHours]
+      properties:
+        dueAt:
+          type: string
+          format: date-time
+        breached:
+          type: boolean
+        paused:
+          type: boolean
+        pausedAt:
+          type: string
+          format: date-time
+          nullable: true
+        ageHours:
+          type: integer
+          minimum: 0
+
+    ClaimSummary:
+      type: object
+      required:
+        - id
+        - claimNumber
+        - market
+        - lineOfBusiness
+        - status
+        - priority
+        - claimantName
+        - assigneeId
+        - reserve
+        - sla
+        - version
+        - updatedAt
+      properties:
+        id:
+          type: string
+        claimNumber:
+          type: string
+        market:
+          $ref: "#/components/schemas/MarketCode"
+        lineOfBusiness:
+          $ref: "#/components/schemas/LineOfBusiness"
+        status:
+          $ref: "#/components/schemas/ClaimStatus"
+        priority:
+          $ref: "#/components/schemas/Priority"
+        claimantName:
+          type: string
+        assigneeId:
+          type: string
+          nullable: true
+        reserve:
+          $ref: "#/components/schemas/Money"
+        sla:
+          $ref: "#/components/schemas/Sla"
+        version:
+          type: integer
+          minimum: 1
+        updatedAt:
+          type: string
+          format: date-time
+
+    ClaimList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClaimSummary"
+        total:
+          type: integer
+          minimum: 0
+
+    ClaimDetail:
+      allOf:
+        - $ref: "#/components/schemas/ClaimSummary"
+        - type: object
+          required:
+            - claimant
+            - policy
+            - incidentDate
+            - description
+            - createdAt
+            - allowedTransitions
+          properties:
+            claimant:
+              $ref: "#/components/schemas/Claimant"
+            policy:
+              $ref: "#/components/schemas/Policy"
+            incidentDate:
+              type: string
+              format: date
+            description:
+              type: string
+            location:
+              type: string
+            vehicleRegistration:
+              type: string
+              nullable: true
+            propertyReference:
+              type: string
+              nullable: true
+            repairer:
+              type: object
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/Repairer"
+            allowedTransitions:
+              type: array
+              items:
+                $ref: "#/components/schemas/ClaimStatus"
+            createdAt:
+              type: string
+              format: date-time
+
+    TransitionRequest:
+      type: object
+      required: [toStatus]
+      properties:
+        toStatus:
+          $ref: "#/components/schemas/ClaimStatus"
+        reason:
+          type: string
+          maxLength: 500
+          description: Required when toStatus is REJECTED.
+
+    ReserveUpdateRequest:
+      type: object
+      required: [amount, reason]
+      properties:
+        amount:
+          type: string
+          example: "1800.00"
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    AddNoteRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    ClaimNote:
+      type: object
+      required: [id, claimId, authorId, body, createdAt]
+      properties:
+        id:
+          type: string
+        claimId:
+          type: string
+        authorId:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ClaimEvent:
+      type: object
+      required: [id, claimId, type, actorId, summary, createdAt]
+      properties:
+        id:
+          type: string
+        claimId:
+          type: string
+        type:
+          $ref: "#/components/schemas/EventType"
+        actorId:
+          type: string
+        summary:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ClaimDocument:
+      type: object
+      required:
+        - id
+        - claimId
+        - fileName
+        - contentType
+        - sizeBytes
+        - category
+        - uploadedBy
+        - uploadedAt
+      properties:
+        id:
+          type: string
+        claimId:
+          type: string
+        fileName:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+          minimum: 1
+        category:
+          $ref: "#/components/schemas/DocumentCategory"
+        uploadedBy:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+
+    ClaimMessage:
+      type: object
+      required: [id, claimId, authorId, authorRole, body, createdAt]
+      properties:
+        id:
+          type: string
+        claimId:
+          type: string
+        authorId:
+          type: string
+        authorRole:
+          $ref: "#/components/schemas/MessageAuthorRole"
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    SendMessageRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    ExposureBucket:
+      type: object
+      required: [market, currency, outstandingReserve, openClaimCount]
+      properties:
+        market:
+          $ref: "#/components/schemas/MarketCode"
+        currency:
+          type: string
+        outstandingReserve:
+          type: string
+        openClaimCount:
+          type: integer
+          minimum: 0
+
+    ExposureSummary:
+      type: object
+      required: [generatedAt, buckets, openClaimCount]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExposureBucket"
+        openClaimCount:
+          type: integer
+          minimum: 0
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+        currentVersion:
+          type: integer

@@ -1,0 +1,59 @@
+# AI Journal
+
+## Phase 1 — Layout and API contract
+
+- Date: 2026-12-20
+- Phase: 1
+- Goal: Agree the 3-hour slice, lock the stack, and publish the OpenAPI contract before any application code.
+- Options considered:
+  - Workspace: cloned `CECI-ProtectYou` repo vs this cloud session's empty project
+  - Stack: FastAPI + Vite React; Express + Vite React; Next.js only; user override Java Spring Boot + SQLite + Angular/TypeScript
+  - Database: SQLite; Postgres; in-memory
+  - API: REST resources; REST plus action endpoints; GraphQL
+  - Frontend state: TanStack Query; plain HTTP + local state; NgRx
+- Decision:
+  - Build in `CECI-ProtectYou`
+  - Spring Boot + SQLite + Angular/TypeScript
+  - REST, OpenAPI as source of truth
+  - TanStack Query for Angular server state
+  - Slice: caseload, claim detail, status update with concurrency, document metadata, repairer messages
+- Cuts:
+  - Auth, real file storage, live repairer integrations, dashboards, market-specific rules, notifications, audit UI
+- Tests: none in Phase 1. Core-path tests start with the backend in Phase 2.
+- Risks:
+  - SQLite write concurrency is limited; claim updates still use version checks so two adjusters cannot silently overwrite each other
+  - Document attach stores metadata only
+  - TanStack Query for Angular is experimental compared with React Query
+- Suggested commit: `docs: add Claims Workbench layout and OpenAPI contract`
+- My decision / override:
+
+## Phase 1b — ADRs and revised OpenAPI draft
+
+- Date: 2026-12-20
+- Phase: 1b
+- Goal: Record the locked stack decisions and redraft the OpenAPI contract for the adjuster workflow before any implementation.
+- Options considered:
+  - Backend: Spring Boot; FastAPI; Express
+  - Database: SQLite; Postgres; in-memory
+  - Frontend: Angular; React; Next.js
+  - State: TanStack Query for Angular; HttpClient + signals; NgRx
+  - API: REST; REST plus action endpoints; GraphQL
+- Decision:
+  - Spring Boot, SQLite, Angular/TypeScript, TanStack Query, REST
+  - Markets UK, IE, DE, FR, NL, ES
+  - Claimant in the UI
+  - Reserve updates on day one
+  - SLA pauses in `ADDITIONAL_INFO_REQUIRED`
+  - Only the assigned adjuster may approve or reject
+  - `REJECTED` requires a reason
+  - New lifecycle replaces Phase 1 statuses
+  - Repairer messages stay local
+- Cuts:
+  - Auth, virus scanning, object storage, live repairer delivery, FX conversion, manager dashboards, notifications
+- Tests: none yet. Spec review comes before backend tests.
+- Risks:
+  - Document upload is now a real local file, which is a wider slice than metadata-only
+  - Exposure totals stay per market because currencies differ
+  - `claude.md` still omits the journal format that was described as “below”
+- Suggested commit: `docs: add stack ADRs and revise Claims Workbench OpenAPI`
+- My decision / override:
