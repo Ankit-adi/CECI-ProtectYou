@@ -26,16 +26,18 @@ Prerequisites:
 
 Start the API first. It listens on `http://127.0.0.1:18421` and creates `backend/data/claims.db` plus `backend/data/uploads` on first start. Seed data loads only when the claims table is empty.
 
-```bash
-cd backend
-./mvnw spring-boot:run
-```
-
-On Windows:
+Windows Command Prompt cannot run `./mvnw`. Use the Windows wrapper:
 
 ```bat
 cd backend
 mvnw.cmd spring-boot:run
+```
+
+On macOS or Linux:
+
+```bash
+cd backend
+./mvnw spring-boot:run
 ```
 
 In a second terminal, start the UI. It listens on `http://127.0.0.1:18422` and proxies `/api` to the backend.
@@ -60,12 +62,19 @@ To reload the seed data, stop the API and delete `backend/data`.
 
 ### Tests
 
+Windows:
+
+```bat
+cd backend
+mvnw.cmd test
+```
+
+macOS or Linux:
+
 ```bash
 cd backend
 ./mvnw test
 ```
-
-On Windows, use `mvnw.cmd test`.
 
 ```bash
 cd frontend

@@ -8,6 +8,15 @@ The API implements [`../openapi/claims-workbench.yaml`](../openapi/claims-workbe
 - `service` lifecycle, SLA, concurrency, and audit rules
 - `repository` Spring Data JPA access to SQLite
 
+Windows:
+
+```bat
+mvnw.cmd spring-boot:run
+mvnw.cmd test
+```
+
+macOS or Linux:
+
 ```bash
 ./mvnw spring-boot:run
 ./mvnw test
