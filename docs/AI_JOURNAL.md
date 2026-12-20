@@ -39,3 +39,11 @@
 - What I accepted / rejected / changed, and why: I found these four bugs and asked for them to be fixed. Authentication stays out of scope. The mock identity is now used as authorization, which matches the caseload the workbench is meant to show. Unassigned claims stay readable so a submitted claim can still be picked up.
 - Where AI was wrong or weak (and how I caught it): The first API checked `X-Adjuster-Id` only for existence, except approve and reject. A UK adjuster could open `clm-1004`, read the Irish claimant, and change that claim’s reserve, notes, documents, and messages. `POST /claims/{id}/documents` without `category` returned `INTERNAL_ERROR`. Uploaded files were stored and listed by name, with no way to open them. The README and OpenAPI described assignee filtering that the caseload screen did not have. I caught these by calling the API and using the UI.
 - Time impact (faster/slower than doing it manually): Faster to patch the service, contract, and UI together once the four failures were named. The earlier green test run had not covered these paths, so the review still had to happen by hand.
+
+## Entry 6: Local Windows startup
+
+- Prompt / intent: Run the API on Windows after installing JDK 21. The first start failed because `backend\data` did not exist.
+- What AI proposed: Create `data/uploads` before Spring Boot opens SQLite, so a fresh checkout can start without a manual folder step.
+- What I accepted / rejected / changed, and why: The local run needed the missing directory created. JDK 17 stayed installed; this project still requires Java 21.
+- Where AI was wrong or weak (and how I caught it): The README said the API creates `backend/data/claims.db` on first start. SQLite does not create the parent folder, so `mvnw.cmd spring-boot:run` failed with `path to './data/claims.db' ... does not exist`. I caught that from the local startup log.
+- Time impact (faster/slower than doing it manually): Faster to fix in startup than to keep creating the folder by hand on each clean checkout.

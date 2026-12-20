@@ -24,7 +24,7 @@ Prerequisites:
 - Node.js 20 or later, with npm
 - Chrome or Chromium, required by `npm test`
 
-Start the API first. It listens on `http://127.0.0.1:18421` and creates `backend/data/claims.db` plus `backend/data/uploads` on first start. Seed data loads only when the claims table is empty.
+Start the API first. It listens on `http://127.0.0.1:18421` and creates `backend/data`, `backend/data/claims.db`, and `backend/data/uploads` on first start. Seed data loads only when the claims table is empty. The API needs Java 21. JDK 17 cannot compile this project.
 
 Windows Command Prompt cannot run `./mvnw`. Use the Windows wrapper:
 
